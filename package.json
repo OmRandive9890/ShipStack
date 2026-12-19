@@ -1,0 +1,11 @@
+{
+  "name": "shipstack",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix apps/frontend && npm install --prefix apps/backend",
+    "dev:frontend": "npm --prefix apps/frontend run dev",
+    "dev:backend": "npm --prefix apps/backend run start:dev",
+    "build:frontend": "npm --prefix apps/frontend run build",
+    "build:backend": "npm --prefix apps/backend run build"
+  }
+}
