@@ -8,12 +8,31 @@ datasource db {
 }
 
 model User {
+  id                String         @id @default(uuid()) @db.Uuid
+  email             String         @unique
+  name              String
+  passwordHash      String?
+  authProvider      String         @default("email")
+  providerAccountId String?
+  createdAt         DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(6)
+  projects          Project[]
+  refreshTokens     RefreshToken[]
+
+  @@unique([authProvider, providerAccountId])
+}
+
+model RefreshToken {
   id        String    @id @default(uuid()) @db.Uuid
-  email     String    @unique
-  name      String
+  tokenHash String    @unique
+  userId    String    @db.Uuid
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
   createdAt DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
-  projects  Project[]
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Project {

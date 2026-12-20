@@ -35,7 +35,14 @@ Install the frontend and backend dependencies from the repository root:
 npm run install:all
 ```
 
-Copy `.env.example` to `.env` and set a strong local `POSTGRES_PASSWORD`. Keep `.env` private; it is ignored by Git. `DATABASE_URL` must use the same credentials as the `POSTGRES_*` variables.
+Copy the environment examples to their local files. Set a strong local `POSTGRES_PASSWORD`; keep `.env` private because it is ignored by Git. `DATABASE_URL` must use the same credentials as the `POSTGRES_*` variables.
+
+```bash
+test -f .env || cp .env.example .env
+test -f apps/frontend/.env || cp apps/frontend/.env.example apps/frontend/.env
+```
+
+Generate a signing secret with `openssl rand -base64 48` and place its output in the root `.env` as `JWT_SECRET`. Do not use the example placeholder in a deployed environment. Set `NODE_ENV=production` behind HTTPS so authentication cookies receive the `Secure` attribute.
 
 Start PostgreSQL and wait for its health check from the repository root:
 
@@ -60,7 +67,7 @@ Use `docker compose down` to stop the service; the named volume remains and pres
 
 - `apps/backend/prisma/schema.prisma` defines the PostgreSQL models and generates the Prisma Client into the ignored `apps/backend/src/generated/prisma/` directory.
 - `apps/backend/prisma.config.ts` configures the schema and migration directory and loads `DATABASE_URL` from the root `.env` when it is not already set in the environment.
-- `apps/backend/src/prisma/` provides the generated client to NestJS using the Prisma PostgreSQL driver adapter. Nest loads the root `.env` through `ConfigModule`.
+- `apps/backend/src/database/` provides the generated client to NestJS using the Prisma PostgreSQL driver adapter. Nest loads and validates the root `.env` through `ConfigModule`.
 - `apps/backend/prisma/migrations/` contains the version-controlled migration history.
 
 After editing the schema, create and apply a development migration, then regenerate the client:
@@ -76,6 +83,62 @@ Check migration state or apply committed migrations in a deployment environment:
 npm --prefix apps/backend run prisma:migrate:status
 npm --prefix apps/backend run prisma:migrate:deploy
 ```
+
+## Backend API
+
+The NestJS application is organized into configuration, database, health, and auth modules. Prisma connects during startup and disconnects during shutdown. The global API prefix is `/api`; credentialed CORS allows origins from the comma-separated `FRONTEND_ORIGINS` setting (defaults to localhost and 127.0.0.1 on port 5173).
+
+Start the API in watch mode, build it, or run the production build:
+
+```bash
+npm run dev:backend
+npm run build:backend
+npm --prefix apps/backend run start:prod
+```
+
+Check `GET http://localhost:3000/api/health` for application status, database connectivity (verified with a query), and the current timestamp. Run backend tests with:
+
+```bash
+npm --prefix apps/backend test
+npm --prefix apps/backend run test:e2e
+```
+
+### Registration
+
+Authentication endpoints:
+
+- `POST /api/auth/register` accepts `name`, `email`, and `password`. Email addresses are normalized, duplicate accounts return HTTP 409, passwords are stored as Argon2id hashes, and the response excludes credential and provider fields. Passwords must be 12–128 characters and contain uppercase and lowercase letters, a number, and a symbol.
+- `GET /api/auth/csrf` initializes a CSRF token for the configured frontend origin.
+- `POST /api/auth/login` accepts `email` and `password`; `POST /api/auth/refresh` rotates the refresh token; `POST /api/auth/logout` revokes the active session; `GET /api/auth/me` returns the authenticated profile.
+
+Access and refresh tokens are sent only in HttpOnly, SameSite=Strict cookies; the access token lasts 15 minutes and refresh tokens last 7 days. Refresh tokens are stored as hashes in PostgreSQL. Mutating authentication requests require the CSRF token header and an allowed `Origin`. The frontend keeps only the CSRF token in memory and never stores authentication tokens in browser storage.
+
+## Frontend dashboard
+
+The React application uses React Router for `/`, `/projects`, `/deployments`, `/settings`, `/register`, and `/login`. Registration and login call the API using the centralized `VITE_API_BASE_URL` configuration. Dashboard routes require an authenticated session; the dashboard shows the signed-in profile and provides sign-out. Shared layout and UI components are under `apps/frontend/src/components/`; route pages are under `apps/frontend/src/pages/`. The dashboard health panel calls `GET /api/health`. Dashboard metrics and activity remain placeholders and are not connected to the API.
+
+Run and verify the frontend:
+
+```bash
+npm run dev:frontend
+npm run build:frontend
+npm --prefix apps/frontend run lint
+```
+
+To start the entire local environment, start PostgreSQL first, then run the backend and frontend in separate terminals:
+
+```bash
+# Terminal 1
+docker compose up -d --wait postgres
+
+# Terminal 2
+npm run dev:backend
+
+# Terminal 3
+npm run dev:frontend
+```
+
+Open `http://localhost:5173` and check `http://localhost:3000/api/health`. The dashboard health panel can retry checks after a service recovers.
 
 The frontend and backend keep their own package manifests and lockfiles. Root scripts forward commands to the appropriate app.
 
