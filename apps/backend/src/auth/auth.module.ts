@@ -13,6 +13,7 @@ import { AuthService } from './auth.service.js';
 import { CsrfGuard } from './guards/csrf.guard.js';
 import { FrontendOriginGuard } from './guards/frontend-origin.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { GitHubOAuthService } from './github-oauth.service.js';
 import { PasswordService } from './password.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 
@@ -47,6 +48,7 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     JwtAuthGuard,
     CsrfGuard,
     FrontendOriginGuard,
+    GitHubOAuthService,
   ],
   exports: [PasswordService, JwtAuthGuard],
 })

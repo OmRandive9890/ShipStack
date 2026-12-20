@@ -81,6 +81,10 @@ function getApiBaseUrl(): string {
   return apiBaseUrl
 }
 
+export function getGitHubOAuthUrl(): string {
+  return `${getApiBaseUrl()}/auth/github`
+}
+
 function isApiHealthResponse(value: unknown): value is ApiHealthResponse {
   if (typeof value !== 'object' || value === null) {
     return false

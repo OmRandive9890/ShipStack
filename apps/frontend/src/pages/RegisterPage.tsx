@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { GitHubOAuthButton } from '../components/auth/GitHubOAuthButton'
+import { GitHubOAuthError } from '../components/auth/GitHubOAuthError'
 import { ApiRequestError, registerUser } from '../services/api'
 
 interface RegistrationForm {
@@ -106,6 +108,7 @@ export function RegisterPage() {
         </p>
       </div>
 
+      <GitHubOAuthError />
       {submission.status === 'error' && (
         <p
           role="alert"
@@ -213,6 +216,13 @@ export function RegisterPage() {
           {isSubmitting ? 'Creating account…' : 'Register'}
         </button>
       </form>
+
+      <div className="my-5 flex items-center gap-3">
+        <span className="h-px flex-1 bg-slate-200" />
+        <span className="text-xs text-slate-400">or</span>
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
+      <GitHubOAuthButton />
 
       <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{' '}

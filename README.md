@@ -103,15 +103,28 @@ npm --prefix apps/backend test
 npm --prefix apps/backend run test:e2e
 ```
 
-### Registration
+### Authentication
 
 Authentication endpoints:
 
 - `POST /api/auth/register` accepts `name`, `email`, and `password`. Email addresses are normalized, duplicate accounts return HTTP 409, passwords are stored as Argon2id hashes, and the response excludes credential and provider fields. Passwords must be 12–128 characters and contain uppercase and lowercase letters, a number, and a symbol.
 - `GET /api/auth/csrf` initializes a CSRF token for the configured frontend origin.
 - `POST /api/auth/login` accepts `email` and `password`; `POST /api/auth/refresh` rotates the refresh token; `POST /api/auth/logout` revokes the active session; `GET /api/auth/me` returns the authenticated profile.
+- `GET /api/auth/github` and `GET /api/auth/github/callback` implement GitHub OAuth sign-in.
 
 Access and refresh tokens are sent only in HttpOnly, SameSite=Strict cookies; the access token lasts 15 minutes and refresh tokens last 7 days. Refresh tokens are stored as hashes in PostgreSQL. Mutating authentication requests require the CSRF token header and an allowed `Origin`. The frontend keeps only the CSRF token in memory and never stores authentication tokens in browser storage.
+
+### GitHub OAuth setup
+
+Create a GitHub OAuth App in [GitHub Developer Settings](https://github.com/settings/developers). Set its homepage URL to the frontend origin (for local development, `http://localhost:5173`) and its authorization callback URL to `http://localhost:3000/api/auth/github/callback`. Copy its client ID and client secret into the root `.env`:
+
+```dotenv
+GITHUB_CLIENT_ID=your-oauth-app-client-id
+GITHUB_CLIENT_SECRET=your-oauth-app-client-secret
+GITHUB_CALLBACK_URL=http://localhost:3000/api/auth/github/callback
+```
+
+The three variables must be configured together. In production, use an HTTPS callback URL and keep the client secret only in the backend environment. GitHub requests only `read:user` and `user:email`; ShipStack exchanges codes and fetches profile/email data on the backend. The state value is checked against a short-lived HttpOnly cookie. Sign-in requires a verified GitHub email. A verified email matching an unlinked ShipStack account links the GitHub identity without replacing its password hash; conflicting linked identities are rejected. If OAuth variables are blank, email/password authentication remains available and the GitHub button reports that OAuth is not configured.
 
 ## Frontend dashboard
 

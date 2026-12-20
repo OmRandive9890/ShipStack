@@ -92,36 +92,40 @@ export class AuthService implements OnModuleInit {
         name: true,
         email: true,
         passwordHash: true,
-        authProvider: true,
         createdAt: true,
         updatedAt: true,
       },
     });
 
     const usablePasswordHash =
-      user?.authProvider === 'email' && user.passwordHash
-        ? user.passwordHash
-        : await this.getDummyPasswordHash();
+      user?.passwordHash ?? (await this.getDummyPasswordHash());
     const passwordMatches = await this.passwordService.verify(
       usablePasswordHash,
       loginDto.password,
     );
 
-    if (
-      !user ||
-      user.authProvider !== 'email' ||
-      !user.passwordHash ||
-      !passwordMatches
-    ) {
+    if (!user || !user.passwordHash || !passwordMatches) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const { accessToken, refreshToken } = await this.createSession(user.id);
-    return {
-      user: this.toAuthProfile(user),
-      accessToken,
-      refreshToken,
-    };
+    return this.createAuthenticatedSession(user.id, user);
+  }
+
+  async createAuthenticatedSession(
+    userId: string,
+    profile?: AuthProfile,
+  ): Promise<AuthResult> {
+    const user = profile
+      ? {
+          id: profile.id,
+          name: profile.name,
+          email: profile.email,
+          createdAt: profile.createdAt,
+          updatedAt: profile.updatedAt,
+        }
+      : await this.getProfile(userId);
+    const { accessToken, refreshToken } = await this.createSession(userId);
+    return { user, accessToken, refreshToken };
   }
 
   async refresh(rawRefreshToken: string): Promise<AuthResult> {
@@ -241,15 +245,5 @@ export class AuthService implements OnModuleInit {
 
   private hashRefreshToken(refreshToken: string): string {
     return createHash('sha256').update(refreshToken).digest('hex');
-  }
-
-  private toAuthProfile(user: AuthProfile): AuthProfile {
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    };
   }
 }

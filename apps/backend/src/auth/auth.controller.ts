@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -28,12 +29,19 @@ import { RegisterDto } from './dto/register.dto.js';
 import { CsrfGuard } from './guards/csrf.guard.js';
 import { FrontendOriginGuard } from './guards/frontend-origin.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import {
+  GitHubOAuthError,
+  GitHubOAuthService,
+  GITHUB_OAUTH_STATE_COOKIE,
+  GITHUB_OAUTH_STATE_TTL_MS,
+} from './github-oauth.service.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
+    private readonly githubOAuthService: GitHubOAuthService,
   ) {}
 
   @Post('register')
@@ -109,6 +117,74 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   getCurrentUser(@Req() request: Request & { user: AuthenticatedUser }) {
     return this.authService.getProfile(request.user.userId);
+  }
+
+  @Get('github')
+  startGitHubOAuth(@Req() request: Request, @Res() response: Response): void {
+    try {
+      const authorization = this.githubOAuthService.createAuthorizationRequest(
+        request.get('referer'),
+      );
+      response.cookie(GITHUB_OAUTH_STATE_COOKIE, authorization.stateCookie, {
+        httpOnly: true,
+        secure: this.isProduction(),
+        sameSite: 'lax',
+        path: '/api/auth/github',
+        maxAge: GITHUB_OAUTH_STATE_TTL_MS,
+      });
+      response.redirect(302, authorization.authorizationUrl);
+    } catch (error) {
+      if (!(error instanceof GitHubOAuthError)) {
+        throw error;
+      }
+      response.redirect(
+        302,
+        this.githubOAuthService.getErrorRedirect(undefined, error.code),
+      );
+    }
+  }
+
+  @Get('github/callback')
+  async finishGitHubOAuth(
+    @Req() request: Request,
+    @Query() query: Record<string, unknown>,
+    @Res() response: Response,
+  ): Promise<void> {
+    const stateCookie = request.cookies?.[GITHUB_OAUTH_STATE_COOKIE];
+    response.clearCookie(GITHUB_OAUTH_STATE_COOKIE, {
+      httpOnly: true,
+      secure: this.isProduction(),
+      sameSite: 'lax',
+      path: '/api/auth/github',
+    });
+
+    let result: { userId: string; frontendOrigin: string };
+    try {
+      result = await this.githubOAuthService.authenticateCallback(
+        typeof query['code'] === 'string' ? query['code'] : undefined,
+        typeof query['state'] === 'string' ? query['state'] : undefined,
+        stateCookie,
+        typeof query['error'] === 'string' ? query['error'] : undefined,
+      );
+    } catch (error) {
+      if (!(error instanceof GitHubOAuthError)) {
+        throw error;
+      }
+      response.redirect(
+        302,
+        this.githubOAuthService.getErrorRedirect(stateCookie, error.code),
+      );
+      return;
+    }
+
+    const session = await this.authService.createAuthenticatedSession(
+      result.userId,
+    );
+    this.setAuthCookies(response, session);
+    response.redirect(
+      302,
+      this.githubOAuthService.getSuccessRedirect(result.frontendOrigin),
+    );
   }
 
   private setAuthCookies(response: Response, tokens: AuthResult): void {

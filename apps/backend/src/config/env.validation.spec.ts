@@ -24,10 +24,7 @@ describe('validateEnvironment', () => {
     ).toMatchObject({
       PORT: 3000,
       NODE_ENV: 'development',
-      FRONTEND_ORIGINS: [
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-      ],
+      FRONTEND_ORIGINS: ['http://localhost:5173', 'http://127.0.0.1:5173'],
     });
   });
 
@@ -78,5 +75,47 @@ describe('validateEnvironment', () => {
         NODE_ENV: 'prod',
       }),
     ).toThrow('NODE_ENV must be development, test, or production');
+  });
+
+  it('requires GitHub OAuth settings as a valid complete set', () => {
+    const baseConfig = {
+      DATABASE_URL: 'postgresql://user:pass@localhost:5432/shipstack',
+      JWT_SECRET: jwtSecret,
+    };
+
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        GITHUB_CLIENT_ID: 'client-id',
+      }),
+    ).toThrow(
+      'GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, and GITHUB_CALLBACK_URL must all be configured together',
+    );
+
+    expect(
+      validateEnvironment({
+        ...baseConfig,
+        GITHUB_CLIENT_ID: 'client-id',
+        GITHUB_CLIENT_SECRET: 'client-secret',
+        GITHUB_CALLBACK_URL: 'http://localhost:3000/api/auth/github/callback',
+      }),
+    ).toMatchObject({
+      GITHUB_CLIENT_ID: 'client-id',
+      GITHUB_CLIENT_SECRET: 'client-secret',
+      GITHUB_CALLBACK_URL: 'http://localhost:3000/api/auth/github/callback',
+    });
+
+    expect(() =>
+      validateEnvironment({
+        ...baseConfig,
+        NODE_ENV: 'production',
+        GITHUB_CLIENT_ID: 'client-id',
+        GITHUB_CLIENT_SECRET: 'client-secret',
+        GITHUB_CALLBACK_URL:
+          'http://api.shipstack.example/api/auth/github/callback',
+      }),
+    ).toThrow(
+      'GITHUB_CALLBACK_URL must use /api/auth/github/callback and HTTPS in production',
+    );
   });
 });
